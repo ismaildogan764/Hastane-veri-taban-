@@ -1,0 +1,523 @@
+
+-- =============================================
+-- HASTANE OTOMASYON VERITABANI
+-- SQL SERVER
+-- =============================================
+
+CREATE DATABASE HastaneOtomasyon;
+GO
+
+USE HastaneOtomasyon;
+GO
+
+-- =============================================
+-- 1. POLIKLINIKLER
+-- =============================================
+
+CREATE TABLE Poliklinikler (
+    PoliklinikID BIGINT IDENTITY(1,1) PRIMARY KEY,
+    PoliklinikAdi NVARCHAR(100) NOT NULL UNIQUE,
+    CalismaBaslangic TIME,
+    CalismaBitis TIME,
+    YerBilgisi NVARCHAR(150),
+    IrtibatTelefonu CHAR(11),
+    AktifMi BIT NOT NULL DEFAULT 1
+);
+
+-- =============================================
+-- 2. UNVANLAR
+-- =============================================
+
+CREATE TABLE Unvanlar (
+    UnvanID INT IDENTITY(1,1) PRIMARY KEY,
+    UnvanAdi NVARCHAR(50) NOT NULL UNIQUE,
+    UnvanDerecesi NVARCHAR(50),
+    GerekliEgitim NVARCHAR(MAX)
+);
+
+-- =============================================
+-- 3. PERSONEL
+-- =============================================
+
+CREATE TABLE Personeller (
+    PersonelID BIGINT IDENTITY(1,1) PRIMARY KEY,
+    PersonelTC CHAR(11) NOT NULL UNIQUE,
+    Ad NVARCHAR(50) NOT NULL,
+    Soyad NVARCHAR(50) NOT NULL,
+    Cinsiyet CHAR(1),
+    DogumTarihi DATE,
+    Telefon CHAR(11),
+    Eposta NVARCHAR(100),
+    Adres NVARCHAR(250),
+    UnvanID INT,
+    PoliklinikID BIGINT,
+    CalismaVardiyasi NVARCHAR(50),
+    PersonelTuru NVARCHAR(30) NOT NULL,
+
+    CONSTRAINT FK_Personel_Unvan
+        FOREIGN KEY (UnvanID) REFERENCES Unvanlar(UnvanID),
+
+    CONSTRAINT FK_Personel_Poliklinik
+        FOREIGN KEY (PoliklinikID) REFERENCES Poliklinikler(PoliklinikID),
+
+    CONSTRAINT CK_Personel_Cinsiyet
+        CHECK (Cinsiyet IS NULL OR Cinsiyet IN ('E','K')),
+
+    CONSTRAINT CK_Personel_Turu
+        CHECK (PersonelTuru IN
+        ('Doktor','Hemsire','SaglikPersoneli','Diger'))
+);
+
+-- =============================================
+-- 4. DOKTOR DETAYLARI
+-- =============================================
+
+CREATE TABLE Doktorlar (
+    DoktorID BIGINT PRIMARY KEY,
+    UzmanlikAlani NVARCHAR(100),
+    DiplomaNo NVARCHAR(50),
+
+    CONSTRAINT FK_Doktor_Personel
+        FOREIGN KEY (DoktorID) REFERENCES Personeller(PersonelID)
+);
+
+-- =============================================
+-- 5. HEMSIRE DETAYLARI
+-- =============================================
+
+CREATE TABLE Hemsireler (
+    HemsireID BIGINT PRIMARY KEY,
+    HemsirelikAlani NVARCHAR(100),
+
+    CONSTRAINT FK_Hemsire_Personel
+        FOREIGN KEY (HemsireID) REFERENCES Personeller(PersonelID)
+);
+
+-- =============================================
+-- 6. HASTALAR
+-- =============================================
+
+CREATE TABLE Hastalar (
+    HastaID BIGINT IDENTITY(1,1) PRIMARY KEY,
+    HastaTC CHAR(11) UNIQUE,
+    Ad NVARCHAR(50) NOT NULL,
+    Soyad NVARCHAR(50) NOT NULL,
+    DogumTarihi DATE,
+    Cinsiyet CHAR(1),
+    Telefon CHAR(11),
+    Eposta NVARCHAR(100),
+    Ikametgah NVARCHAR(250),
+    KanGrubu NVARCHAR(5),
+    Alerjiler NVARCHAR(500),
+    KayitTarihi DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+
+    CONSTRAINT CK_Hasta_Cinsiyet
+        CHECK (Cinsiyet IS NULL OR Cinsiyet IN ('E','K'))
+);
+
+-- =============================================
+-- 7. SIGORTA POLICELERI
+-- =============================================
+
+CREATE TABLE Sigortalar (
+    SigortaID BIGINT IDENTITY(1,1) PRIMARY KEY,
+    HastaID BIGINT NOT NULL,
+    PoliceNo NVARCHAR(50) NOT NULL,
+    BaslangicTarihi DATE NOT NULL,
+    BitisTarihi DATE,
+    SigortaDurumu NVARCHAR(30),
+    SigortaTuru NVARCHAR(50),
+    SigortaSirketi NVARCHAR(100),
+
+    CONSTRAINT FK_Sigorta_Hasta
+        FOREIGN KEY (HastaID) REFERENCES Hastalar(HastaID),
+
+    CONSTRAINT CK_Sigorta_Tarih
+        CHECK (BitisTarihi IS NULL OR BitisTarihi >= BaslangicTarihi)
+);
+
+-- =============================================
+-- 8. RANDEVULAR
+-- =============================================
+
+CREATE TABLE Randevular (
+    RandevuID BIGINT IDENTITY(1,1) PRIMARY KEY,
+    HastaID BIGINT NOT NULL,
+    DoktorID BIGINT NOT NULL,
+    PoliklinikID BIGINT NOT NULL,
+    RandevuTarihi DATETIME2 NOT NULL,
+    RandevuSirasi INT,
+    OncelikDurumu NVARCHAR(30) DEFAULT 'Normal',
+    MuayeneNedeni NVARCHAR(500),
+    RandevuDurumu NVARCHAR(30) DEFAULT 'Bekliyor',
+
+    CONSTRAINT FK_Randevu_Hasta
+        FOREIGN KEY (HastaID) REFERENCES Hastalar(HastaID),
+
+    CONSTRAINT FK_Randevu_Doktor
+        FOREIGN KEY (DoktorID) REFERENCES Doktorlar(DoktorID),
+
+    CONSTRAINT FK_Randevu_Poliklinik
+        FOREIGN KEY (PoliklinikID) REFERENCES Poliklinikler(PoliklinikID),
+
+    CONSTRAINT CK_Randevu_Durumu
+        CHECK (RandevuDurumu IN
+        ('Bekliyor','Onaylandi','Tamamlandi','Iptal','Gelmedi'))
+);
+
+-- =============================================
+-- 9. TESHiSLER
+-- =============================================
+
+CREATE TABLE Teshisler (
+    TeshisID BIGINT IDENTITY(1,1) PRIMARY KEY,
+    HastaID BIGINT NOT NULL,
+    DoktorID BIGINT NOT NULL,
+    RandevuID BIGINT,
+    TeshisAdi NVARCHAR(150) NOT NULL,
+    TeshisAciklamasi NVARCHAR(MAX),
+    TeshisTarihi DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+
+    CONSTRAINT FK_Teshis_Hasta
+        FOREIGN KEY (HastaID) REFERENCES Hastalar(HastaID),
+
+    CONSTRAINT FK_Teshis_Doktor
+        FOREIGN KEY (DoktorID) REFERENCES Doktorlar(DoktorID),
+
+    CONSTRAINT FK_Teshis_Randevu
+        FOREIGN KEY (RandevuID) REFERENCES Randevular(RandevuID)
+);
+
+-- =============================================
+-- 10. ILAC TABLOSU
+-- =============================================
+
+CREATE TABLE Ilaclar (
+    IlacID BIGINT IDENTITY(1,1) PRIMARY KEY,
+    IlacAdi NVARCHAR(100) NOT NULL,
+    UreticiFirma NVARCHAR(100),
+    EtkenMadde NVARCHAR(150),
+    KullanimTalimatı NVARCHAR(MAX),
+    IlacTuru NVARCHAR(50),
+    KullanimSikligi NVARCHAR(100)
+);
+
+-- =============================================
+-- 11. RECETELER
+-- =============================================
+
+CREATE TABLE Receteler (
+    ReceteID BIGINT IDENTITY(1,1) PRIMARY KEY,
+    TeshisID BIGINT NOT NULL,
+    ReceteKodu NVARCHAR(50) NOT NULL UNIQUE,
+    OlusturmaTarihi DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+
+    CONSTRAINT FK_Recete_Teshis
+        FOREIGN KEY (TeshisID) REFERENCES Teshisler(TeshisID)
+);
+
+-- =============================================
+-- 12. RECETE KALEMLERI
+-- =============================================
+
+CREATE TABLE ReceteKalemleri (
+    ReceteKalemID BIGINT IDENTITY(1,1) PRIMARY KEY,
+    ReceteID BIGINT NOT NULL,
+    IlacID BIGINT NOT NULL,
+    Doz NVARCHAR(50),
+    KullanimSekli NVARCHAR(100),
+    KullanimSuresi NVARCHAR(50),
+    Adet INT NOT NULL DEFAULT 1,
+    Aciklama NVARCHAR(250),
+
+    CONSTRAINT FK_ReceteKalem_Recete
+        FOREIGN KEY (ReceteID) REFERENCES Receteler(ReceteID),
+
+    CONSTRAINT FK_ReceteKalem_Ilac
+        FOREIGN KEY (IlacID) REFERENCES Ilaclar(IlacID),
+
+    CONSTRAINT CK_ReceteKalem_Adet
+        CHECK (Adet > 0)
+);
+
+-- =============================================
+-- 13. TEDAVI KAYITLARI
+-- =============================================
+
+CREATE TABLE Tedaviler (
+    TedaviID BIGINT IDENTITY(1,1) PRIMARY KEY,
+    TeshisID BIGINT NOT NULL,
+    TedaviYontemi NVARCHAR(500) NOT NULL,
+    BaslangicTarihi DATE,
+    BitisTarihi DATE,
+    TedaviSonucu NVARCHAR(500),
+    TedaviDurumu NVARCHAR(30),
+
+    CONSTRAINT FK_Tedavi_Teshis
+        FOREIGN KEY (TeshisID) REFERENCES Teshisler(TeshisID),
+
+    CONSTRAINT CK_Tedavi_Tarih
+        CHECK (BitisTarihi IS NULL OR BaslangicTarihi IS NULL
+        OR BitisTarihi >= BaslangicTarihi)
+);
+
+-- =============================================
+-- 14. RAPORLAR
+-- =============================================
+
+CREATE TABLE Raporlar (
+    RaporID BIGINT IDENTITY(1,1) PRIMARY KEY,
+    HastaID BIGINT NOT NULL,
+    DoktorID BIGINT NOT NULL,
+    TeshisID BIGINT,
+    VerilmeSebebi NVARCHAR(250),
+    BaslangicTarihi DATE NOT NULL,
+    BitisTarihi DATE,
+    RaporTuru NVARCHAR(50) NOT NULL,
+
+    CONSTRAINT FK_Rapor_Hasta
+        FOREIGN KEY (HastaID) REFERENCES Hastalar(HastaID),
+
+    CONSTRAINT FK_Rapor_Doktor
+        FOREIGN KEY (DoktorID) REFERENCES Doktorlar(DoktorID),
+
+    CONSTRAINT FK_Rapor_Teshis
+        FOREIGN KEY (TeshisID) REFERENCES Teshisler(TeshisID),
+
+    CONSTRAINT CK_Rapor_Tarih
+        CHECK (BitisTarihi IS NULL OR BitisTarihi >= BaslangicTarihi)
+);
+
+-- =============================================
+-- 15. SEVKLER
+-- =============================================
+
+CREATE TABLE Sevkler (
+    SevkID BIGINT IDENTITY(1,1) PRIMARY KEY,
+    HastaID BIGINT NOT NULL,
+    SevkEdenPoliklinikID BIGINT NOT NULL,
+    SevkEdilenPoliklinikID BIGINT NOT NULL,
+    SevkEdenPersonelID BIGINT NOT NULL,
+    SevkNedeni NVARCHAR(500),
+    SevkTarihi DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+    SevkDurumu NVARCHAR(30) DEFAULT 'Bekliyor',
+
+    CONSTRAINT FK_Sevk_Hasta
+        FOREIGN KEY (HastaID) REFERENCES Hastalar(HastaID),
+
+    CONSTRAINT FK_Sevk_KaynakPoliklinik
+        FOREIGN KEY (SevkEdenPoliklinikID)
+        REFERENCES Poliklinikler(PoliklinikID),
+
+    CONSTRAINT FK_Sevk_HedefPoliklinik
+        FOREIGN KEY (SevkEdilenPoliklinikID)
+        REFERENCES Poliklinikler(PoliklinikID),
+
+    CONSTRAINT FK_Sevk_Personel
+        FOREIGN KEY (SevkEdenPersonelID)
+        REFERENCES Personeller(PersonelID),
+
+    CONSTRAINT CK_Sevk_Poliklinik
+        CHECK (SevkEdenPoliklinikID <> SevkEdilenPoliklinikID)
+);
+
+
+-- =============================================
+-- 16. AMELIYATLAR
+-- =============================================
+
+CREATE TABLE Ameliyatlar (
+    AmeliyatID BIGINT IDENTITY(1,1) PRIMARY KEY,
+    HastaID BIGINT NOT NULL,
+    DoktorID BIGINT NOT NULL,
+    PoliklinikID BIGINT,
+    AmeliyatTarihi DATETIME2 NOT NULL,
+    AmeliyatSuresiDakika INT,
+    AnesteziTuru NVARCHAR(50),
+    AmeliyatAciklamasi NVARCHAR(MAX),
+    AmeliyatDurumu NVARCHAR(30) DEFAULT 'Planlandi',
+
+    CONSTRAINT FK_Ameliyat_Hasta
+        FOREIGN KEY (HastaID) REFERENCES Hastalar(HastaID),
+
+    CONSTRAINT FK_Ameliyat_Doktor
+        FOREIGN KEY (DoktorID) REFERENCES Doktorlar(DoktorID),
+
+    CONSTRAINT FK_Ameliyat_Poliklinik
+        FOREIGN KEY (PoliklinikID) REFERENCES Poliklinikler(PoliklinikID),
+
+    CONSTRAINT CK_Ameliyat_Sure
+        CHECK (AmeliyatSuresiDakika IS NULL OR AmeliyatSuresiDakika > 0)
+);
+
+-- =============================================
+-- 17. AMELIYAT PERSONELLERI
+-- =============================================
+
+CREATE TABLE AmeliyatPersonelleri (
+    AmeliyatID BIGINT NOT NULL,
+    PersonelID BIGINT NOT NULL,
+    Gorevi NVARCHAR(100),
+
+    CONSTRAINT PK_AmeliyatPersonel
+        PRIMARY KEY (AmeliyatID, PersonelID),
+
+    CONSTRAINT FK_AmeliyatPersonel_Ameliyat
+        FOREIGN KEY (AmeliyatID) REFERENCES Ameliyatlar(AmeliyatID),
+
+    CONSTRAINT FK_AmeliyatPersonel_Personel
+        FOREIGN KEY (PersonelID) REFERENCES Personeller(PersonelID)
+);
+
+-- =============================================
+-- 18. AMBULANSLAR
+-- =============================================
+
+CREATE TABLE Ambulanslar (
+    AmbulansID BIGINT IDENTITY(1,1) PRIMARY KEY,
+    AracPlakasi NVARCHAR(15) NOT NULL UNIQUE,
+    MarkaModel NVARCHAR(100),
+    AracDurumu NVARCHAR(30) DEFAULT 'Aktif'
+);
+
+-- =============================================
+-- 19. AMBULANS PERSONEL GOREVLENDIRMELERI
+-- =============================================
+
+CREATE TABLE AmbulansGorevlendirmeleri (
+    GorevlendirmeID BIGINT IDENTITY(1,1) PRIMARY KEY,
+    AmbulansID BIGINT NOT NULL,
+    PersonelID BIGINT NOT NULL,
+    Gorev NVARCHAR(100),
+    BaslangicTarihi DATETIME2 NOT NULL,
+    BitisTarihi DATETIME2,
+
+    CONSTRAINT FK_AmbulansGorev_Ambulans
+        FOREIGN KEY (AmbulansID) REFERENCES Ambulanslar(AmbulansID),
+
+    CONSTRAINT FK_AmbulansGorev_Personel
+        FOREIGN KEY (PersonelID) REFERENCES Personeller(PersonelID),
+
+    CONSTRAINT CK_AmbulansGorev_Tarih
+        CHECK (BitisTarihi IS NULL OR BitisTarihi >= BaslangicTarihi)
+);
+
+-- =============================================
+-- 20. ACIL SERVIS BASVURULARI
+-- =============================================
+
+CREATE TABLE AcilBasvurular (
+    AcilBasvuruID BIGINT IDENTITY(1,1) PRIMARY KEY,
+    HastaID BIGINT NULL,
+    AmbulansID BIGINT NULL,
+    BasvuruTarihi DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+    BasvuruNedeni NVARCHAR(500),
+    Alan NVARCHAR(100),
+    HastaDurumu NVARCHAR(50),
+    Aciklama NVARCHAR(MAX),
+
+    -- Kimligi belirlenemeyen hastalar icin
+    GeciciHastaAdi NVARCHAR(50),
+    GeciciHastaSoyadi NVARCHAR(50),
+    GeciciHastaTC CHAR(11),
+    DogumTarihi DATE,
+    Cinsiyet CHAR(1),
+    KanGrubu NVARCHAR(5),
+    Alerjiler NVARCHAR(500),
+
+    CONSTRAINT FK_Acil_Hasta
+        FOREIGN KEY (HastaID) REFERENCES Hastalar(HastaID),
+
+    CONSTRAINT FK_Acil_Ambulans
+        FOREIGN KEY (AmbulansID) REFERENCES Ambulanslar(AmbulansID),
+
+    CONSTRAINT CK_Acil_HastaKaydi
+        CHECK (HastaID IS NOT NULL OR GeciciHastaAdi IS NOT NULL)
+);
+
+-- =============================================
+-- 21. ACIL SERVIS MUDAHALELERI
+-- =============================================
+
+CREATE TABLE AcilMudahaleler (
+    MudahaleID BIGINT IDENTITY(1,1) PRIMARY KEY,
+    AcilBasvuruID BIGINT NOT NULL,
+    PersonelID BIGINT NOT NULL,
+    MudahaleTarihi DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+    MudahaleTuru NVARCHAR(150),
+    MudahaleAciklamasi NVARCHAR(MAX),
+    MudahaleSonucu NVARCHAR(500),
+
+    CONSTRAINT FK_Mudahale_Acil
+        FOREIGN KEY (AcilBasvuruID)
+        REFERENCES AcilBasvurular(AcilBasvuruID),
+
+    CONSTRAINT FK_Mudahale_Personel
+        FOREIGN KEY (PersonelID) REFERENCES Personeller(PersonelID)
+);
+
+-- =============================================
+-- 22. FATURALAR
+-- =============================================
+
+CREATE TABLE Faturalar (
+    FaturaID BIGINT IDENTITY(1,1) PRIMARY KEY,
+    HastaID BIGINT NOT NULL,
+    RandevuID BIGINT NULL,
+    FaturaTarihi DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+    ToplamTutar DECIMAL(12,2) NOT NULL,
+    FaturaDurumu NVARCHAR(30) DEFAULT 'Odenmedi',
+
+    CONSTRAINT FK_Fatura_Hasta
+        FOREIGN KEY (HastaID) REFERENCES Hastalar(HastaID),
+
+    CONSTRAINT FK_Fatura_Randevu
+        FOREIGN KEY (RandevuID) REFERENCES Randevular(RandevuID),
+
+    CONSTRAINT CK_Fatura_Tutar
+        CHECK (ToplamTutar >= 0)
+);
+
+-- =============================================
+-- 23. ODEMELER
+-- =============================================
+
+CREATE TABLE Odemeler (
+    OdemeID BIGINT IDENTITY(1,1) PRIMARY KEY,
+    FaturaID BIGINT NOT NULL,
+    OdemeTarihi DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+    OdemeTutari DECIMAL(12,2) NOT NULL,
+    OdemeYontemi NVARCHAR(50) NOT NULL,
+    OdemeDurumu NVARCHAR(30) DEFAULT 'Tamamlandi',
+    IslemReferansi NVARCHAR(100),
+
+    CONSTRAINT FK_Odeme_Fatura
+        FOREIGN KEY (FaturaID) REFERENCES Faturalar(FaturaID),
+
+    CONSTRAINT CK_Odeme_Tutar
+        CHECK (OdemeTutari > 0)
+);
+
+-- =============================================
+-- 24. SMS KAYITLARI
+-- =============================================
+
+CREATE TABLE SMSKayitlari (
+    SMSID BIGINT IDENTITY(1,1) PRIMARY KEY,
+    HastaID BIGINT NULL,
+    RandevuID BIGINT NULL,
+    FaturaID BIGINT NULL,
+    MesajIcerigi NVARCHAR(1000) NOT NULL,
+    GonderimNedeni NVARCHAR(100),
+    GonderimTarihi DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+    GonderimDurumu NVARCHAR(30) DEFAULT 'Bekliyor',
+
+    CONSTRAINT FK_SMS_Hasta
+        FOREIGN KEY (HastaID) REFERENCES Hastalar(HastaID),
+
+    CONSTRAINT FK_SMS_Randevu
+        FOREIGN KEY (RandevuID) REFERENCES Randevular(RandevuID),
+
+    CONSTRAINT FK_SMS_Fatura
+        FOREIGN KEY (FaturaID) REFERENCES Faturalar(FaturaID)
+);
